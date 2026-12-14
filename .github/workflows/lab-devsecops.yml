@@ -1,0 +1,133 @@
+name: Module 04 Lab DevSecOps Pipeline
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lab-devsecops-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.12"
+  SEMGREP_ARGS: >-
+    --config p/owasp-top-ten
+    --config p/python
+    --config p/flask
+    --config p/sql-injection
+    --config p/secrets
+    --metrics=off
+
+jobs:
+  # ==========================================================================
+  # MEMBER 3 (COMPLETE): Semgrep SAST Security Gate
+  # ==========================================================================
+  semgrep-sast:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Semgrep scan (SARIF report)
+        run: semgrep scan $SEMGREP_ARGS --sarif-output=semgrep.sarif
+
+      - name: Upload Semgrep SARIF artifact
+        if: ${{ always() && hashFiles('semgrep.sarif') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-sarif
+          path: semgrep.sarif
+          retention-days: 90
+
+      - name: Semgrep gate (fail on High/Critical SQLi & security flaws)
+        run: semgrep scan $SEMGREP_ARGS --severity ERROR --error
+
+  # ==========================================================================
+  # SLOT FOR MEMBER 4 (@farit107): Automated SQLi Unit Tests (pytest)
+  # Enable by setting repo variable ENABLE_TESTS = true
+  # ==========================================================================
+  unit-tests:
+    name: Security Unit Tests (pytest)
+    if: ${{ vars.ENABLE_TESTS == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # TODO Member 4 (@farit107):
+      # 1. Install app/requirements.txt and pytest
+      # 2. Run pytest against tests/test_sqli.py
+      - name: TODO Member 4 - replace this step with pytest execution
+        run: |
+          echo "TODO Member 4: Add pytest installation and test execution here."
+          exit 1
+
+  # ==========================================================================
+  # SLOT FOR MEMBER 5 (@vkcadt): Syft CycloneDX SBOM Generation
+  # Enable by setting repo variable ENABLE_SBOM = true
+  # ==========================================================================
+  sbom-syft:
+    name: SBOM (Syft CycloneDX)
+    if: ${{ vars.ENABLE_SBOM == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # TODO Member 5 (@vkcadt):
+      # 1. Generate CycloneDX JSON SBOM using anchore/sbom-action (format: cyclonedx-json)
+      # 2. Upload cyclonedx-sbom.json as an artifact for lab submission
+      - name: TODO Member 5 - replace this step with Syft SBOM generation
+        run: |
+          echo "TODO Member 5: Add anchore/sbom-action and upload-artifact here."
+          exit 1
+
+  # ==========================================================================
+  # MEMBER 3 (COMPLETE): Single Required Check for Branch Protection
+  # ==========================================================================
+  quality-gate:
+    name: Quality Gate
+    if: ${{ always() }}
+    needs: [semgrep-sast, unit-tests, sbom-syft]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate pipeline results
+        env:
+          SAST: ${{ needs.semgrep-sast.result }}
+          TESTS: ${{ needs.unit-tests.result }}
+          SBOM: ${{ needs.sbom-syft.result }}
+        run: |
+          echo "semgrep-sast=$SAST unit-tests=$TESTS sbom-syft=$SBOM"
+          fail=0
+          [ "$SAST" = "success" ] || fail=1
+          for r in "$TESTS" "$SBOM"; do
+            case "$r" in success|skipped) ;; *) fail=1 ;; esac
+          done
+          if [ "$fail" -ne 0 ]; then
+            echo "::error::Quality gate FAILED"
+            exit 1
+          fi
+          echo "Quality gate passed"

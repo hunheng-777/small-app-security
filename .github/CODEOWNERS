@@ -1,0 +1,7 @@
+# Code owners must approve pull requests touching these paths.
+
+/.github/        @hunheng-777 @farit107 @vkcadt
+/app/            @hunheng-777 @rothasteallar @Tola-Chhit
+/tests/          @hunheng-777 @farit107
+/README.md       @hunheng-777 @Tola-Chhit
+*                @hunheng-777 @Tola-Chhit @rothasteallar @farit107 @vkcadt
