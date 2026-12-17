@@ -75,14 +75,13 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      # TODO Member 4 (@farit107):
-      # 1. Install app/requirements.txt and pytest
-      # 2. Run pytest against tests/test_sqli.py
-      - name: TODO Member 4 - replace this step with pytest execution
+      - name: Install application dependencies and pytest
         run: |
-          echo "TODO Member 4: Add pytest installation and test execution here."
-          exit 1
+          python -m pip install -r app/requirements.txt
+          python -m pip install pytest
 
+      - name: Run SQL injection security tests
+        run: python -m pytest -v tests/test_sqli.py
   # ==========================================================================
   # SLOT FOR MEMBER 5 (@vkcadt): Syft CycloneDX SBOM Generation
   # Enable by setting repo variable ENABLE_SBOM = true
