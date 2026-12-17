@@ -91,17 +91,54 @@ jobs:
     if: ${{ vars.ENABLE_SBOM == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      # TODO Member 5 (@vkcadt):
-      # 1. Generate CycloneDX JSON SBOM using anchore/sbom-action (format: cyclonedx-json)
-      # 2. Upload cyclonedx-sbom.json as an artifact for lab submission
-      - name: TODO Member 5 - replace this step with Syft SBOM generation
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install application dependencies
         run: |
-          echo "TODO Member 5: Add anchore/sbom-action and upload-artifact here."
-          exit 1
+          python -m pip install -r app/requirements.txt --target app/sbom-dependencies
+
+      - name: Generate CycloneDX SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          path: ./app
+          format: cyclonedx-json
+          output-file: cyclonedx-sbom.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Verify SBOM
+        run: |
+          python - <<'PY'
+          import json
+
+          with open("cyclonedx-sbom.json") as f:
+              sbom = json.load(f)
+
+          assert sbom["bomFormat"] == "CycloneDX"
+          components = sbom.get("components", [])
+          assert components, "SBOM contains no components"
+          assert any(c["name"].lower() == "flask" for c in components)
+
+          print(f"[PASS] CycloneDX SBOM contains {len(components)} components")
+          PY
+
+      - name: Upload CycloneDX SBOM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyclonedx-sbom
+          path: cyclonedx-sbom.json
+          retention-days: 90
+          if-no-files-found: error
 
   # ==========================================================================
   # MEMBER 3 (COMPLETE): Single Required Check for Branch Protection
